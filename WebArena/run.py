@@ -179,7 +179,7 @@ def main():
                             cur_query=cur_query,
                             task_id=args.task_name.split('.')[-1],
                             cache_path=f"./{mem_partial_path}/{website}_embeddings.jsonl",
-                            prefer_model="gemini")
+                            prefer_model=os.environ.get("EMBEDDING_MODEL", "openai"))
 
         if not res:
             with open(args.memory_path, "w") as f:
@@ -205,11 +205,15 @@ def main():
         env_args.wait_for_user_message = True
         env_args.task_kwargs = {"start_url": args.start_url}
 
+    model_for_agent = args.model_name
+    if model_for_agent == "siliconflow":
+        model_for_agent = f"siliconflow/{os.environ.get('SILICONFLOW_CHAT_MODEL', 'Qwen/Qwen3-32B')}"
+
     exp_args = ExpArgs(
         env_args=env_args,
         agent_args=GenericAgentArgs(
             chat_model_args=ChatModelArgs(
-                model_name=args.model_name,
+                model_name=model_for_agent,
                 temperature=0.7,
                 max_total_tokens=128_000,  # "Maximum total tokens for the chat model."
                 max_input_tokens=126_000,  # "Maximum tokens for the input to the chat model."

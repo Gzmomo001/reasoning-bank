@@ -15,6 +15,7 @@
 from dataclasses import asdict, dataclass
 import io
 import json
+import os
 from .prompt_templates import PromptTemplate, get_prompt_template
 from langchain_core.messages import BaseMessage, SystemMessage, HumanMessage, AIMessage
 from functools import partial
@@ -106,6 +107,15 @@ class ChatModelArgs:
         elif self.model_name.startswith("claude"):
             return ChatClaude(
                 model_name=self.model_name,
+                temperature=self.temperature,
+                max_tokens=self.max_new_tokens,
+            )
+        elif self.model_name.startswith("siliconflow"):
+            _, sep, model_name = self.model_name.partition("/")
+            if not sep or not model_name:
+                model_name = os.environ.get("SILICONFLOW_CHAT_MODEL", "Qwen/Qwen3-32B")
+            return ChatSiliconFlow(
+                model_name=model_name,
                 temperature=self.temperature,
                 max_tokens=self.max_new_tokens,
             )
@@ -319,6 +329,68 @@ class ChatOpenAI(SimpleChatModel):
 
     def _llm_type(self):
         return "openai"
+
+
+class ChatSiliconFlow(SimpleChatModel):
+    """SiliconFlow chat model using OpenAI-compatible API."""
+
+    _llm: Callable = PrivateAttr()
+    n_retry_server: int = Field(default=4)
+
+    def __init__(
+        self,
+        model_name: str,
+        temperature: float,
+        max_tokens: int,
+        n_retry_server=4,
+    ):
+        logging.info("Loading SiliconFlow")
+        api_key = os.environ.get("SILICONFLOW_API_KEY")
+        if not api_key:
+            raise ValueError("SILICONFLOW_API_KEY environment variable is not set")
+        client = OpenAI(
+            base_url="https://api.siliconflow.cn/v1",
+            api_key=api_key,
+        )
+        llm_fn = partial(
+            client.chat.completions.create,
+            model=model_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+        super().__init__()
+        self._llm = llm_fn
+        self.n_retry_server = n_retry_server
+
+    def _call(
+        self,
+        messages: List[BaseMessage],
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[CallbackManagerForLLMRun] = None,
+        **kwargs: Any,
+    ) -> str:
+        if stop is not None or run_manager is not None or kwargs:
+            logging.warning(
+                "The `stop`, `run_manager`, and `kwargs` arguments are ignored in this implementation."
+            )
+        messages_formated = _convert_messages_to_dict(messages)
+        itr = 0
+        while True:
+            try:
+                response = self._llm(messages=messages_formated).choices[0].message.content
+                return response
+            except Exception as e:
+                if itr == self.n_retry_server - 1:
+                    raise e
+                logging.warning(
+                    f"Failed to get a response from the server: \n{e}\n"
+                    f"Retrying... ({itr+1}/{self.n_retry_server})"
+                )
+                time.sleep(5)
+                itr += 1
+
+    def _llm_type(self):
+        return "siliconflow"
 
 
 class ChatGemini(SimpleChatModel):

@@ -169,8 +169,8 @@ if __name__ == "__main__":
     parser.add_argument("--result_dir", type=str, required=True,
                         help="Path to the result directory, e.g., 'webarena.0'.")
     # autoeval
-    parser.add_argument("--model", type=str, default="gemini-2.5-flash",
-                        choices=['gemini-2.5-flash', 'claude-3-7-sonnet@20250219', 'gemini-2.5-pro', "google/gemma-3-12b-it"])
+    parser.add_argument("--model", type=str, default="siliconflow",
+                        choices=['gemini-2.5-flash', 'claude-3-7-sonnet@20250219', 'gemini-2.5-pro', "google/gemma-3-12b-it", "siliconflow"])
     parser.add_argument("--prompt", type=str, default="text",
                         choices=["text", "vision"])
     parser.add_argument("--log_dir", type=str, default=None,

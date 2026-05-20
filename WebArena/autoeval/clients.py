@@ -19,15 +19,12 @@ import openai
 import numpy as np
 from PIL import Image
 from typing import Union, Optional
-from google import genai
 from functools import partial
-from google.genai.types import HttpOptions, GenerateContentConfig
 import time
 import openai
 from openai import OpenAI, ChatCompletion
 # openai.api_key = os.environ["OPENAI_API_KEY"]
 from openai import OpenAI
-from anthropic import AnthropicVertex
 
 # client = genai.Client(http_options=HttpOptions(api_version="v1"))
 
@@ -65,6 +62,8 @@ class LM_Client:
 class CLAUDE_Client:
     def __init__(self, model_name = "claude-3-7-sonnet@20250219"):
         self.model_name = model_name
+        from anthropic import AnthropicVertex
+        self._AnthropicVertex = AnthropicVertex
 
     def chat(self, messages, sys_msg):
         """
@@ -73,7 +72,7 @@ class CLAUDE_Client:
             {"role": "user", "content": "hi"},
         ])
         """
-        self.client = AnthropicVertex(region=os.environ.get("GOOGLE_CLOUD_LOCATION"), project_id=os.environ.get("GOOGLE_CLOUD_PROJECT"))
+        self.client = self._AnthropicVertex(region=os.environ.get("GOOGLE_CLOUD_LOCATION"), project_id=os.environ.get("GOOGLE_CLOUD_PROJECT"))
 
         message = self.client.messages.create(
             model=self.model_name,
@@ -140,6 +139,8 @@ class GEMINI_Client:
             {"role": "user", "content": "hi"},
         ])
         """
+        from google import genai
+        from google.genai.types import HttpOptions, GenerateContentConfig
         self.client = genai.Client(vertexai=True, http_options=HttpOptions(api_version="v1"))
         chat_completion = self.client.models.generate_content(
             model=self.model_name,
@@ -162,6 +163,41 @@ class GEMINI_Client:
         return self.chat(messages, json_mode=json_mode)
 
 
+class SiliconFlow_Client:
+    """SiliconFlow client using OpenAI-compatible API."""
+
+    BASE_URL = "https://api.siliconflow.cn/v1"
+
+    def __init__(self, model_name: str = "Qwen/Qwen3-32B") -> None:
+        self.model_name = model_name
+        self._api_key = os.environ.get("SILICONFLOW_API_KEY")
+        if not self._api_key:
+            raise ValueError("SILICONFLOW_API_KEY environment variable is not set")
+
+    def chat(self, messages, json_mode: bool = False, temperature: float = 0.0):
+        client = OpenAI(
+            base_url=self.BASE_URL,
+            api_key=self._api_key,
+        )
+        chat_completion = client.chat.completions.create(
+            model=self.model_name,
+            messages=messages,
+            response_format={"type": "json_object"} if json_mode else None,
+            temperature=temperature,
+        )
+        response = chat_completion.choices[0].message.content
+        return response, chat_completion
+
+    def one_step_chat(
+        self, text, system_msg: str = None, json_mode=False, temperature: float = 0.0
+    ):
+        messages = []
+        if system_msg is not None:
+            messages.append({"role": "system", "content": system_msg})
+        messages.append({"role": "user", "content": text})
+        return self.chat(messages, json_mode=json_mode, temperature=temperature)
+
+
 CLIENT_DICT = {
     "gpt-3.5-turbo": LM_Client,
     "gpt-4": LM_Client,
@@ -169,4 +205,7 @@ CLIENT_DICT = {
     "gemini-2.5-flash": GEMINI_Client,
     "gemini-2.5-pro": GEMINI_Client,
     "claude-3-7-sonnet@20250219": CLAUDE_Client,
+    "claude-sonnet-4-20250514": CLAUDE_Client,
+    "claude-sonnet-4-6-20250520": CLAUDE_Client,
+    "siliconflow": SiliconFlow_Client,
 }

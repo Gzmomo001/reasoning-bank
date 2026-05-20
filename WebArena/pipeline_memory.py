@@ -17,7 +17,11 @@ import os
 import json
 import argparse
 from subprocess import Popen
-import random
+
+# Resolve project root for uv run
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+
 
 def main():
     # collect examples
@@ -37,12 +41,9 @@ def main():
     else:
         config_flags = [config["sites"] == [args.website] for config in config_list]
     task_ids = [config["task_id"] for config, flag in zip(config_list, config_flags) if flag]
-    # random.shuffle(task_ids)
 
-    if args.end_index == None: 
+    if args.end_index is None:
         args.end_index = len(task_ids)
-
-    # num = args.output_dir.split("_")[-1]
 
     for tid in task_ids[args.start_index: args.end_index]:
 
@@ -51,23 +52,23 @@ def main():
 
         # step 1: run inference
         run_cmd = [
-            "python", "run.py",
+            "uv", "run", "python", "run.py",
             "--task_name", f"webarena.{tid}",
             "--model_name", args.model,
             "--results_path", f"{args.output_dir}",
         ]
         if args.memory_mode != "no_memory":
             run_cmd += ["--memory_path", f"memories_{args.memory_mode}/{args.website}.txt"]
-        process = Popen(run_cmd)
+        process = Popen(run_cmd, cwd=SCRIPT_DIR)
         process.wait()
 
         # step 2: run evaluation
         process = Popen([
-            "python", "-m", "autoeval.evaluate_trajectory",
+            "uv", "run", "python", "-m", "autoeval.evaluate_trajectory",
             "--result_dir", f"{args.output_dir}/webarena.{tid}",
             "--model", args.model,
             "--log_dir", f"autoeval/logs_{args.memory_mode}_{args.website}",
-        ])
+        ], cwd=SCRIPT_DIR)
         process.wait()
 
         if args.memory_mode == "no_memory":
@@ -75,14 +76,14 @@ def main():
 
         # step 3: extract new memory items
         process = Popen([
-            "python", "induce_memory.py",
+            "uv", "run", "python", "induce_memory.py",
             "--result_dir", args.output_dir,
             "--task", f"webarena.{tid}",
             "--criteria", args.judge,
             "--memory_mode", args.memory_mode,
             "--model", args.model,
             "--output_path", f"memories_{args.memory_mode}/{args.website}.jsonl"
-        ])
+        ], cwd=SCRIPT_DIR)
         process.wait()
 
 
@@ -93,8 +94,11 @@ if __name__ == "__main__":
     parser.add_argument("--start_index", type=int, default=0)
     parser.add_argument("--end_index", type=int, default=None)
     parser.add_argument("--output_dir", type=str, default=None)
-    parser.add_argument("--model", type=str, default="gemini-2.5-flash",
-                        choices=["gemini-2.5-flash", "claude-3-7-sonnet@20250219", "gemini-2.5-pro", "google/gemma-3-12b-it"])
+    parser.add_argument("--model", type=str, default="siliconflow",
+                        choices=["gemini-2.5-flash", "claude-3-7-sonnet@20250219",
+                                 "claude-sonnet-4-20250514", "claude-sonnet-4-6-20250520",
+                                 "gemini-2.5-pro", "gpt-4o", "google/gemma-3-12b-it",
+                                 "siliconflow"])
     parser.add_argument("--prev_id", type=int, default=-1)
     parser.add_argument("--memory_mode", type=str, default="reasoningbank",
                         choices=["no_memory", "reasoningbank", "awm", "synapse"])
